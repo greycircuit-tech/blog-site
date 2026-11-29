@@ -1296,7 +1296,7 @@
             </div>
           </div>
 
-          <a href="https://greycircuit.tech/projects/" class="island-link magnetic" data-magnetic>Projects</a>
+          <a href="https://labs.greycircuit.tech" class="island-link magnetic" data-magnetic>Projects</a>
           <a href="https://blogs.greycircuit.tech" class="island-link magnetic is-active-section" data-magnetic>Blog</a>
         </div>
 
@@ -1343,7 +1343,7 @@
           <a href="https://greycircuit.tech/services/automation-service/automation.html">→ Automation</a>
           <a href="https://greycircuit.tech/services/swe-service/software-engineering.html">→ Software Engineering</a>
         </div>
-        <a href="https://greycircuit.tech/projects/" class="mobile-drawer-link">04 / Selected Projects</a>
+        <a href="https://labs.greycircuit.tech" class="mobile-drawer-link">04 / Selected Projects</a>
         <a href="https://greycircuit.tech/whitepaper.html" class="mobile-drawer-link">05 / Whitepaper</a>
         <a href="https://blogs.greycircuit.tech" class="mobile-drawer-link active">06 / Blog</a>
         <button type="button" class="mobile-drawer-link" id="btn-mobile-reader-profile" style="background:none;border:none;width:100%;text-align:left;cursor:pointer;">07 / Reader Profile</button>
@@ -1662,7 +1662,7 @@
             <li><a href="mailto:security@greycircuit.tech"><span class="font-jetbrains" style="color: #666;">Desk:</span> security@greycircuit.tech</a></li>
             <li><a href="mailto:contact@greycircuit.tech"><span class="font-jetbrains" style="color: #666;">Inquiries:</span> contact@greycircuit.tech</a></li>
             <li><a href="https://greycircuit.tech#contact">Direct Engagement Portal</a></li>
-            <li><a href="https://greycircuit.tech/projects/">Selected Client Work</a></li>
+            <li><a href="https://labs.greycircuit.tech">Selected Client Work</a></li>
           </ul>
           <div class="footer-status-pill font-jetbrains">
             <span class="footer-dot-green"></span>
@@ -1903,12 +1903,28 @@
           .replace(/'/g, '&#39;');
       }
 
-      function resolveArticleImageUrl(rawPath, baseUrl) {
-        if (!rawPath || typeof rawPath !== 'string') return null;
-        const trimmed = rawPath.trim();
-        if (!trimmed) return null;
+      function resolveArticleImageUrl(rawPath, baseUrl, slug) {
+        const s = String(slug || '').toLowerCase();
+        const localCover = s.includes('hidden') || s.includes('surface')
+          ? 'assets/blog/blog1-cover-pic.avif'
+          : (s.includes('agent') || s.includes('security-risk') ? 'assets/blog/blog2-cover-pic.avif' : null);
+
+        if (!rawPath || typeof rawPath !== 'string') return localCover;
+        let trimmed = rawPath.trim();
+        if (!trimmed) return localCover;
         // Strict security filtering: reject unsafe schemes
         if (/^(?:javascript|data|file|vbscript):/i.test(trimmed)) return null;
+
+        // Clean up expired GitHub raw tokens which cause 404
+        if (trimmed.includes('raw.githubusercontent.com') && trimmed.includes('?token=')) {
+          trimmed = trimmed.split('?')[0];
+        }
+
+        // Remap legacy broken database image path to verified asset URL
+        if (trimmed.includes('Neon%20Cybersecurity') || trimmed.includes('Neon Cybersecurity')) {
+          trimmed = 'https://raw.githubusercontent.com/greycircuit-tech/site-assets/refs/heads/main/Blog-Assets/The%20Hidden%20Attack%20Surface%20Why%20Your%20Biggest%20Cybersecurity%20Risk%20May%20Already%20Be%20Inside%20Your%20Organisation/blog1-cover-pic.avif';
+        }
+
         // Secure external HTTPS URLs pass through directly
         if (/^https:\/\//i.test(trimmed)) return trimmed;
         // Insecure http is rejected to ensure HTTPS-only compliance
@@ -1919,7 +1935,7 @@
           const baseDir = loc.pathname.substring(0, loc.pathname.lastIndexOf('/') + 1) || '/';
           return new URL(cleanRelative, loc.origin + baseDir).href;
         } catch (e) {
-          return null;
+          return localCover;
         }
       }
 
@@ -3062,7 +3078,10 @@
         document.title = `${art.title} | Grey Circuit Technologies`;
         document.getElementById('page-title').textContent = `${art.title} | Grey Circuit Technologies`;
         document.getElementById('meta-desc').setAttribute('content', art.meta_description || art.excerpt || '');
-        document.getElementById('canonical-link').setAttribute('href', art.canonical_url || window.location.href);
+        const normalizedCanonical = art.canonical_url && !art.canonical_url.includes('test-')
+          ? art.canonical_url.replace(/^https:\/\/blog\.greycircuit\.tech/i, 'https://blogs.greycircuit.tech')
+          : `https://blogs.greycircuit.tech/article.html?slug=${encodeURIComponent(art.slug)}`;
+        document.getElementById('canonical-link').setAttribute('href', normalizedCanonical || window.location.href);
 
         document.getElementById('og-title').setAttribute('content', art.meta_title || art.title);
         document.getElementById('og-desc').setAttribute('content', art.meta_description || art.excerpt || '');
@@ -3084,7 +3103,12 @@
         const headerBg = document.getElementById('article-header-bg');
         if (headerBg) {
           const rawImg = art.featured_image || art.cover_image || '';
-          const resolvedImgUrl = resolveArticleImageUrl(rawImg);
+          const resolvedImgUrl = resolveArticleImageUrl(rawImg, window.location.href, art.slug);
+          const s = String(art.slug || '').toLowerCase();
+          const localFallback = s.includes('hidden') || s.includes('surface')
+            ? 'assets/blog/blog1-cover-pic.avif'
+            : (s.includes('agent') || s.includes('security-risk') ? 'assets/blog/blog2-cover-pic.avif' : null);
+
           if (resolvedImgUrl) {
             const preloader = new Image();
             preloader.onload = () => {
@@ -3092,17 +3116,32 @@
               headerBg.classList.add('is-loaded');
             };
             preloader.onerror = () => {
-              headerBg.style.display = 'none';
+              if (localFallback && !preloader.src.includes('assets/blog/')) {
+                const fbLoader = new Image();
+                fbLoader.onload = () => {
+                  headerBg.style.backgroundImage = `url("${localFallback}")`;
+                  headerBg.classList.add('is-loaded');
+                };
+                fbLoader.onerror = () => {
+                  headerBg.style.display = 'none';
+                };
+                fbLoader.src = localFallback;
+              } else {
+                headerBg.style.display = 'none';
+              }
             };
             preloader.src = resolvedImgUrl;
+          } else if (localFallback) {
+            headerBg.style.backgroundImage = `url("${localFallback}")`;
+            headerBg.classList.add('is-loaded');
           } else {
             headerBg.style.display = 'none';
           }
         }
 
         // Set Open Graph / Twitter image if available
-        if (art.featured_image) {
-          const resolvedOg = resolveArticleImageUrl(art.featured_image);
+        if (art.featured_image || art.cover_image) {
+          const resolvedOg = resolveArticleImageUrl(art.featured_image || art.cover_image, window.location.href, art.slug);
           if (resolvedOg) {
             const ogImg = document.getElementById('og-image');
             if (ogImg) ogImg.setAttribute('content', resolvedOg);
