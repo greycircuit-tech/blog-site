@@ -134,21 +134,8 @@
             return data.session;
           }
         }
-        // No valid session: automatically establish Supabase Anonymous Auth session
-        if (typeof this.supabase.auth.signInAnonymously === 'function') {
-          console.log('[GCT Auth] Establishing anonymous reader session via signInAnonymously()...');
-          const { data: anonData, error: anonErr } = await this.supabase.auth.signInAnonymously();
-          if (anonErr) {
-            console.warn('[GCT Auth] Anonymous sign-in notice:', anonErr.message);
-            return null;
-          }
-          if (anonData?.session) {
-            this.session = anonData.session;
-            this.syncAuthStateAcrossUI();
-            this.dispatchAuthChangeEvent(anonData.session);
-            return anonData.session;
-          }
-        }
+        // No active session — public reader mode (no anonymous sign-in required)
+        return null;
       } catch (err) {
         console.warn('[GCT Auth] ensureAuthenticatedSession caught notice:', err);
       }
